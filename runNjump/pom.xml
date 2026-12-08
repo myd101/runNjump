@@ -11,15 +11,34 @@
             <artifactId>AbsoluteLayout</artifactId>
             <version>RELEASE290</version>
         </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.11.4</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.release>25</maven.compiler.release>
-        <exec.mainClass>com.mycompany.runjumps.RunNjump</exec.mainClass>
+        <maven.compiler.release>17</maven.compiler.release>
+        <exec.mainClass>com.mycompany.rnj_startmenu.RunNjump</exec.mainClass>
     </properties>
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <release>${maven.compiler.release}</release>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.2</version>
+            </plugin>
             <!-- Standard jar plugin with MainClass manifest -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -29,7 +48,7 @@
                     <archive>
                         <manifest>
                             <addClasspath>true</addClasspath>
-                            <mainClass>com.mycompany.rnj_startmenu.StartPanel</mainClass>
+                            <mainClass>com.mycompany.rnj_startmenu.RunNjump</mainClass>
                         </manifest>
                     </archive>
                 </configuration>
@@ -46,7 +65,7 @@
                     </descriptorRefs>
                     <archive>
                         <manifest>
-                            <mainClass>com.mycompany.rnj_startmenu.StartPanel</mainClass>
+                            <mainClass>com.mycompany.rnj_startmenu.RunNjump</mainClass>
                         </manifest>
                     </archive>
                 </configuration>

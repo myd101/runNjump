@@ -55,30 +55,18 @@
             </Constraint>
           </Constraints>
         </Component>
-        <Component class="javax.swing.JButton" name="jButton1">
-          <Properties>
-            <Property name="icon" type="javax.swing.Icon" editor="org.netbeans.modules.form.editors2.IconEditor">
-              <Image iconType="3" name="/images/xmark.jpg"/>
-            </Property>
-          </Properties>
-          <Events>
-            <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="jButton1ActionPerformed"/>
-          </Events>
-          <Constraints>
-            <Constraint layoutClass="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout" value="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout$AbsoluteConstraintsDescription">
-              <AbsoluteConstraints x="190" y="240" width="60" height="60"/>
-            </Constraint>
-          </Constraints>
-        </Component>
         <Component class="javax.swing.JButton" name="jButton2">
           <Properties>
             <Property name="icon" type="javax.swing.Icon" editor="org.netbeans.modules.form.editors2.IconEditor">
               <Image iconType="3" name="/images/checkmark.jpg"/>
             </Property>
           </Properties>
+          <Events>
+            <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="jButton2ActionPerformed"/>
+          </Events>
           <Constraints>
             <Constraint layoutClass="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout" value="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout$AbsoluteConstraintsDescription">
-              <AbsoluteConstraints x="270" y="240" width="60" height="60"/>
+              <AbsoluteConstraints x="200" y="240" width="60" height="60"/>
             </Constraint>
           </Constraints>
         </Component>
@@ -88,18 +76,19 @@
               <Font name="Segoe UI Black" size="18" style="1"/>
             </Property>
             <Property name="model" type="javax.swing.ComboBoxModel" editor="org.netbeans.modules.form.editors2.ComboBoxModelEditor">
-              <StringArray count="11">
-                <StringItem index="0" value="Black"/>
-                <StringItem index="1" value="White"/>
-                <StringItem index="2" value="Red"/>
-                <StringItem index="3" value="Green"/>
-                <StringItem index="4" value="Yellow"/>
-                <StringItem index="5" value="Blue"/>
-                <StringItem index="6" value="Brown"/>
-                <StringItem index="7" value="Orange"/>
-                <StringItem index="8" value="Pink"/>
-                <StringItem index="9" value="Purple"/>
-                <StringItem index="10" value="Gray"/>
+              <StringArray count="12">
+                <StringItem index="0" value="&quot;&quot;"/>
+                <StringItem index="1" value="Black"/>
+                <StringItem index="2" value="White"/>
+                <StringItem index="3" value="Red"/>
+                <StringItem index="4" value="Green"/>
+                <StringItem index="5" value="Yellow"/>
+                <StringItem index="6" value="Blue"/>
+                <StringItem index="7" value="Brown"/>
+                <StringItem index="8" value="Orange"/>
+                <StringItem index="9" value="Pink"/>
+                <StringItem index="10" value="Purple"/>
+                <StringItem index="11" value="Gray"/>
               </StringArray>
             </Property>
           </Properties>

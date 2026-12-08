@@ -20,7 +20,7 @@ public class Level1 extends javax.swing.JFrame {
     private int playerY = 340; // Positioned above the higher ground
     private final int SCALE = 4;
     private int playerWidth = 8 * SCALE;  // 32 pixels wide
-    private int playerHeight = 16 * SCALE; // 64 pixels tall
+    private int playerHeight = 12 * SCALE; // 48 pixels tall
     private int xVelocity = 0;
     private int yVelocity = 0;
     
@@ -30,9 +30,18 @@ public class Level1 extends javax.swing.JFrame {
     private final int GRAVITY = 1;
     private final int GROUND_Y = 440; // Higher ground level matching retro style
     
-    // Enemy timer management (2 seconds = ~120 frames at 60 FPS)
-    private int enemyTimer = 0;
-    private Random random = new Random();
+    // Local game AI adapts enemy timing and placement to the player's position and movement.
+    private static final int ENEMIES_PER_WAVE = 3;
+    private static final int MIN_ENEMY_SPAWN_DELAY = 120;
+    private static final int MAX_ENEMY_SPAWN_DELAY = 300;
+    private static final int MIN_ENEMY_VISIBLE_DURATION = 60;
+    private static final int MAX_ENEMY_VISIBLE_DURATION = 180;
+    private int enemySpawnTimer = 0;
+    private int enemySpawnDelay = MAX_ENEMY_SPAWN_DELAY;
+    private int enemyVisibleTimer = 0;
+    private int enemyVisibleDuration = MIN_ENEMY_VISIBLE_DURATION;
+    private boolean enemiesVisible = false;
+    private final Random random = new Random();
     
     // 3-Minute Countdown Timer (3 mins * 60 seconds * 60 FPS = 10800 frames)
     private int remainingFrames = 3 * 60 * 60;
@@ -43,6 +52,7 @@ public class Level1 extends javax.swing.JFrame {
         Rectangle rect;
         int vx, vy; // Velocity components for both horizontal and vertical movement
         Rectangle enemyRect; // Enemy riding on this platform
+        int enemyOffsetX;
         boolean hasEnemy = false;
 
         public MovingPlatform(int x, int y, int width, int height, int vx, int vy) {
@@ -67,7 +77,7 @@ public class Level1 extends javax.swing.JFrame {
 
             // Keep enemy locked on top of the moving platform if active
             if (hasEnemy) {
-                enemyRect.x = rect.x + (rect.width / 2) - 16;
+                enemyRect.x = rect.x + enemyOffsetX;
                 enemyRect.y = rect.y - enemyRect.height;
             }
         }
@@ -104,8 +114,7 @@ public class Level1 extends javax.swing.JFrame {
             new MovingPlatform(550, 100, 128, 24, 2, -1)
         };
 
-        // Assign initial enemies to 2 random blocks
-        shuffleEnemies();
+        scheduleNextEnemySpawn();
 
         initGamePanel();
     }
@@ -217,7 +226,7 @@ public class Level1 extends javax.swing.JFrame {
         // Handle Countdown Timer logic (3-minute countdown)
         if (remainingFrames > 0) {
             remainingFrames--;
-            int totalSeconds = remainingFrames / 60;
+            int totalSeconds = (remainingFrames + 59) / 60;
             int minutes = totalSeconds / 60;
             int seconds = totalSeconds % 60;
             timerLabel.setText(String.format("TIME: %02d:%02d", minutes, seconds));
@@ -226,13 +235,6 @@ public class Level1 extends javax.swing.JFrame {
                 returnToMenu(); // Automatically returns to start panel when time runs out
                 return;
             }
-        }
-
-        // Handle enemy respawn timer (Every 2 seconds = 120 frames at 60 FPS)
-        enemyTimer++;
-        if (enemyTimer >= 120) {
-            enemyTimer = 0;
-            shuffleEnemies(); // Disappear and reappear on different blocks
         }
 
         // Horizontal movement logic
@@ -253,6 +255,8 @@ public class Level1 extends javax.swing.JFrame {
         for (MovingPlatform mp : platforms) {
             mp.update();
         }
+
+        updateEnemySpawning();
 
         // Assume airborne until collision check proves otherwise
         isGrounded = false;
@@ -305,18 +309,135 @@ public class Level1 extends javax.swing.JFrame {
         }
     }
 
-    private void shuffleEnemies() {
+    private void spawnEnemyWave() {
         for (MovingPlatform mp : platforms) {
             mp.hasEnemy = false;
         }
-        int count = 0;
-        while (count < 2) {
-            int idx = random.nextInt(platforms.length);
-            if (!platforms[idx].hasEnemy) {
-                platforms[idx].hasEnemy = true;
-                count++;
+        for (int count = 0; count < ENEMIES_PER_WAVE; count++) {
+            MovingPlatform platform = chooseEnemyPlatform();
+            platform.enemyOffsetX = chooseEnemyOffset(platform);
+            platform.enemyRect.x = platform.rect.x + platform.enemyOffsetX;
+            platform.enemyRect.y = platform.rect.y - platform.enemyRect.height;
+            platform.hasEnemy = true;
+        }
+    }
+
+    private MovingPlatform chooseEnemyPlatform() {
+        double totalWeight = 0;
+        for (MovingPlatform platform : platforms) {
+            if (!platform.hasEnemy) {
+                totalWeight += getPlatformSpawnWeight(platform);
             }
         }
+
+        double selection = random.nextDouble() * totalWeight;
+        for (MovingPlatform platform : platforms) {
+            if (!platform.hasEnemy) {
+                selection -= getPlatformSpawnWeight(platform);
+                if (selection < 0) {
+                    return platform;
+                }
+            }
+        }
+        throw new IllegalStateException("Unable to choose a platform for an enemy.");
+    }
+
+    private double getPlatformSpawnWeight(MovingPlatform platform) {
+        int playerCenterX = playerX + playerWidth / 2;
+        int horizontalDistance = getHorizontalPlatformDistance(platform, playerCenterX);
+        int verticalDistance = Math.abs(playerY + playerHeight - platform.rect.y);
+        double horizontalProximity = 1.0 - Math.min(1.0, horizontalDistance / 320.0);
+        double verticalProximity = 1.0 - Math.min(1.0, verticalDistance / 320.0);
+        boolean movingTowardPlatform = (xVelocity > 0 && platform.rect.getCenterX() > playerCenterX)
+            || (xVelocity < 0 && platform.rect.getCenterX() < playerCenterX);
+        double movementAlignment = movingTowardPlatform
+            ? Math.abs(xVelocity) / (double) MOVE_SPEED
+            : 0.0;
+
+        return 1.0 + horizontalProximity + verticalProximity + movementAlignment;
+    }
+
+    private int chooseEnemyOffset(MovingPlatform platform) {
+        int maxOffset = platform.rect.width - platform.enemyRect.width;
+        if (maxOffset < 0) {
+            throw new IllegalStateException("Enemy is wider than its platform.");
+        }
+
+        double projectedPlayerX = playerX + playerWidth / 2.0 + xVelocity * 12.0;
+        double[] positionWeights = new double[maxOffset + 1];
+        double totalWeight = 0;
+        for (int offset = 0; offset <= maxOffset; offset++) {
+            double enemyCenterX = platform.rect.x + offset + platform.enemyRect.width / 2.0;
+            double distance = Math.abs(enemyCenterX - projectedPlayerX);
+            double alignment = 1.0 - Math.min(1.0, distance / 200.0);
+            positionWeights[offset] = 1.0 + alignment;
+            totalWeight += positionWeights[offset];
+        }
+
+        double selection = random.nextDouble() * totalWeight;
+        for (int offset = 0; offset < positionWeights.length; offset++) {
+            selection -= positionWeights[offset];
+            if (selection < 0) {
+                return offset;
+            }
+        }
+        return maxOffset;
+    }
+
+    private int getHorizontalPlatformDistance(MovingPlatform platform, int playerCenterX) {
+        return Math.max(0,
+            Math.max(platform.rect.x - playerCenterX, playerCenterX - (platform.rect.x + platform.rect.width)));
+    }
+
+    private void updateEnemySpawning() {
+        if (enemiesVisible) {
+            enemyVisibleTimer++;
+            if (enemyVisibleTimer >= enemyVisibleDuration) {
+                for (MovingPlatform mp : platforms) {
+                    mp.hasEnemy = false;
+                }
+                enemiesVisible = false;
+                enemyVisibleTimer = 0;
+                scheduleNextEnemySpawn();
+            }
+            return;
+        }
+
+        enemySpawnTimer++;
+        if (enemySpawnTimer >= enemySpawnDelay) {
+            spawnEnemyWave();
+            enemiesVisible = true;
+            enemyVisibleTimer = 0;
+            enemyVisibleDuration = (int) Math.round(
+                MAX_ENEMY_VISIBLE_DURATION
+                    - getEnemyPressure() * (MAX_ENEMY_VISIBLE_DURATION - MIN_ENEMY_VISIBLE_DURATION));
+        }
+    }
+
+    private void scheduleNextEnemySpawn() {
+        enemySpawnTimer = 0;
+        enemySpawnDelay = (int) Math.round(
+            MAX_ENEMY_SPAWN_DELAY
+                - getEnemyPressure() * (MAX_ENEMY_SPAWN_DELAY - MIN_ENEMY_SPAWN_DELAY));
+    }
+
+    private double getEnemyPressure() {
+        double horizontalProgress = Math.min(1.0,
+            Math.max(0.0, playerX / (double) (800 - playerWidth)));
+        double verticalProgress = Math.min(1.0,
+            Math.max(0.0, (GROUND_Y - playerY) / (double) GROUND_Y));
+        double movement = Math.min(1.0,
+            (Math.abs(xVelocity) + Math.abs(yVelocity)) / (double) (MOVE_SPEED + Math.abs(JUMP_STRENGTH)));
+
+        int playerCenterX = playerX + playerWidth / 2;
+        int nearestPlatformDistance = 800;
+        for (MovingPlatform mp : platforms) {
+            int distance = getHorizontalPlatformDistance(mp, playerCenterX);
+            nearestPlatformDistance = Math.min(nearestPlatformDistance, distance);
+        }
+        double platformProximity = 1.0 - Math.min(1.0, nearestPlatformDistance / 200.0);
+
+        return (horizontalProgress + verticalProgress + movement + platformProximity) / 4.0;
     }
 
     // Inner panel class for chunky 8-bit retro rendering
@@ -331,92 +452,20 @@ public class Level1 extends javax.swing.JFrame {
             int width = getWidth();
             int height = getHeight();
 
-            // 1. Classic 8-Bit Sky Blue Background
-            g2d.setColor(new Color(92, 148, 252));
-            g2d.fillRect(0, 0, width, height);
+            RetroPixelArt.drawBackground(g2d, width, height, GROUND_Y, SCALE);
+            RetroPixelArt.drawGround(g2d, width, height, GROUND_Y, SCALE);
+            RetroPixelArt.drawPortal(g2d, openDoor, SCALE);
 
-            // 2. Chunky Pixel Clouds
-            g2d.setColor(Color.WHITE);
-            g2d.fillRect(80, 40, 24 * SCALE, 6 * SCALE);
-            g2d.fillRect(100, 28, 12 * SCALE, 4 * SCALE);
-            
-            g2d.fillRect(520, 60, 30 * SCALE, 6 * SCALE);
-            g2d.fillRect(540, 48, 16 * SCALE, 4 * SCALE);
-
-            // 3. Chunky Pixel Hills (Retro block stair steps)
-            g2d.setColor(new Color(0, 168, 0));
-            g2d.fillRect(40, GROUND_Y - (16 * SCALE), 8 * SCALE, 16 * SCALE);
-            g2d.fillRect(48, GROUND_Y - (24 * SCALE), 16 * SCALE, 24 * SCALE);
-            g2d.fillRect(64, GROUND_Y - (32 * SCALE), 8 * SCALE, 32 * SCALE);
-            
-            g2d.fillRect(520, GROUND_Y - (20 * SCALE), 10 * SCALE, 20 * SCALE);
-            g2d.fillRect(530, GROUND_Y - (34 * SCALE), 18 * SCALE, 34 * SCALE);
-            g2d.fillRect(548, GROUND_Y - (20 * SCALE), 10 * SCALE, 20 * SCALE);
-
-            // 4. Chunky 8-Bit Brick Floor Tiles (High ground position)
-            int tileSize = 8 * SCALE; // 32x32 pixel tiles
-            for (int x = 0; x < width; x += tileSize) {
-                for (int y = GROUND_Y; y < height; y += tileSize) {
-                    // Brick Base Color
-                    g2d.setColor(new Color(200, 76, 12));
-                    g2d.fillRect(x, y, tileSize, tileSize);
-                    
-                    // Thick Black Retro Mortar Grid Lines
-                    g2d.setColor(Color.BLACK);
-                    g2d.drawRect(x, y, tileSize, tileSize);
-                    g2d.drawLine(x, y + (tileSize / 2), x + tileSize, y + (tileSize / 2));
-                    
-                    // Inner chunky pixel brick highlights
-                    g2d.setColor(new Color(230, 115, 40));
-                    g2d.fillRect(x + SCALE, y + SCALE, (tileSize / 2) - (SCALE / 2), (tileSize / 2) - (SCALE / 2));
-                    g2d.fillRect(x + (tileSize / 2) + (SCALE / 2), y + (tileSize / 2) + (SCALE / 2), (tileSize / 2) - (SCALE / 2), (tileSize / 2) - (SCALE / 2));
-                }
-            }
-
-            // 5. Draw Open Door at the top right
-            g2d.setColor(Color.BLACK);
-            g2d.drawRect(openDoor.x, openDoor.y, openDoor.width, openDoor.height);
-            g2d.setColor(new Color(255, 215, 0, 220));
-            g2d.fillRect(openDoor.x + 4, openDoor.y + 4, openDoor.width - 8, openDoor.height - 4);
-            g2d.setColor(Color.BLACK);
-            g2d.fillOval(openDoor.x + 8, openDoor.y + 40, 6, 6);
-
-            // 6. Draw all 5 Moving Platforms as Chunky 8-Bit Brick Blocks and render enemies if active
             for (MovingPlatform mp : platforms) {
-                for (int bx = mp.rect.x; bx < mp.rect.x + mp.rect.width; bx += tileSize) {
-                    g2d.setColor(new Color(200, 76, 12));
-                    g2d.fillRect(bx, mp.rect.y, tileSize, mp.rect.height);
-                    g2d.setColor(Color.BLACK);
-                    g2d.drawRect(bx, mp.rect.y, tileSize, mp.rect.height);
-                    g2d.setColor(new Color(230, 115, 40));
-                    g2d.fillRect(bx + SCALE, mp.rect.y + SCALE, tileSize - (SCALE * 2), 2 * SCALE);
-                }
+                RetroPixelArt.drawPlatform(g2d, mp.rect, SCALE);
 
-                // Draw Chunky 8-Bit Enemies only on platforms chosen by the timer
                 if (mp.hasEnemy) {
-                    g2d.setColor(new Color(180, 40, 40)); // Retro Red Enemy
-                    g2d.fillRect(mp.enemyRect.x, mp.enemyRect.y, mp.enemyRect.width, mp.enemyRect.height);
-                    g2d.setColor(Color.BLACK);
-                    g2d.drawRect(mp.enemyRect.x, mp.enemyRect.y, mp.enemyRect.width, mp.enemyRect.height);
-                    
-                    // Enemy Eyes
-                    g2d.setColor(Color.WHITE);
-                    g2d.fillRect(mp.enemyRect.x + 4, mp.enemyRect.y + 6, 6, 6);
-                    g2d.fillRect(mp.enemyRect.x + 22, mp.enemyRect.y + 6, 6, 6);
+                    RetroPixelArt.drawEnemy(g2d, mp.enemyRect);
                 }
             }
 
-            // 7. Draw Completely White Chunky 8-Bit Pixel Character
-            g2d.setColor(Color.WHITE);
-            // Head block
-            g2d.fillRect(playerX + (2 * SCALE), playerY, 4 * SCALE, 4 * SCALE);
-            // Torso block
-            g2d.fillRect(playerX + (2 * SCALE), playerY + (4 * SCALE), 4 * SCALE, 5 * SCALE);
-            // Arms block
-            g2d.fillRect(playerX, playerY + (5 * SCALE), 8 * SCALE, 2 * SCALE);
-            // Legs blocks
-            g2d.fillRect(playerX + SCALE, playerY + (9 * SCALE), 2 * SCALE, 5 * SCALE);
-            g2d.fillRect(playerX + (5 * SCALE), playerY + (9 * SCALE), 2 * SCALE, 5 * SCALE);
+            Color playerColor = NewJFrame.playerColor == null ? Color.WHITE : NewJFrame.playerColor;
+            RetroPixelArt.drawPlayer(g2d, playerX, playerY, SCALE, playerColor);
         }
     }
     /**

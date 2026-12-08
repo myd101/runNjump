@@ -10,47 +10,74 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
+import java.util.ArrayList;
 import java.util.Random;
 /**
  *
  * @author mamdi
  */
 public class Level2 extends javax.swing.JFrame {
-// Player variables (Chunky 8-bit scale)
+
+    // Player variables (Chunky 8-bit scale)
     private int playerX = 100;
     private int playerY = 340; // Positioned above the higher ground
     private final int SCALE = 4;
-    private int playerWidth = 8 * SCALE;  // 32 pixels wide
-    private int playerHeight = 16 * SCALE; // 64 pixels tall
+    private int playerWidth = 8 * SCALE;   // 32 pixels wide
+    private int playerHeight = 12 * SCALE; // 48 pixels tall
     private int xVelocity = 0;
     private int yVelocity = 0;
-    
+
     // Movement speeds & Physics
     private final int MOVE_SPEED = 5;
     private final int JUMP_STRENGTH = -15;
     private final int GRAVITY = 1;
     private final int GROUND_Y = 440; // Higher ground level matching retro style
-    
-    // Enemy timer management (2 seconds = ~120 frames at 60 FPS)
-    private int enemyTimer = 0;
-    private Random random = new Random();
-    
-    // 2-Minute Countdown Timer for Level 2 (2 mins * 60 seconds * 60 FPS = 7200 frames)
-    private int remainingFrames = 2 * 60 * 60;
+
+    // Level 2's local AI adjusts shot timing and aim based on player position and movement.
+    private static final int MIN_SKY_SHOT_DELAY = 120;
+    private static final int MAX_SKY_SHOT_DELAY = 240;
+    private static final int SKY_SHOT_SIZE = 16;
+    private final double SKY_SHOT_SPEED = MOVE_SPEED;
+    private int skyShotTimer = 0;
+    private int nextSkyShotDelay = MAX_SKY_SHOT_DELAY;
+    private final ArrayList<SkyShot> skyShots = new ArrayList<>();
+    private final Random random = new Random();
+
+    // 3-Minute Countdown Timer for Level 2
+    private int remainingFrames = 3 * 60 * 60;
     private JLabel timerLabel;
-    
-    // Moving Platforms with 2D simultaneous movement (increased speed for Level 2) and optional active enemy
+
+    private class SkyShot {
+        double x, y;
+        double vx, vy;
+
+        SkyShot(double x, double y, double vx, double vy) {
+            this.x = x;
+            this.y = y;
+            this.vx = vx;
+            this.vy = vy;
+        }
+
+        void update() {
+            x += vx;
+            y += vy;
+        }
+
+        Rectangle getBounds() {
+            return new Rectangle((int) Math.round(x), (int) Math.round(y),
+                SKY_SHOT_SIZE, SKY_SHOT_SIZE);
+        }
+    }
+
+    // Moving platforms use the same movement speeds as Level 1.
     private class MovingPlatform {
         Rectangle rect;
         int vx, vy; // Velocity components for both horizontal and vertical movement
-        Rectangle enemyRect; // Enemy riding on this platform
-        boolean hasEnemy = false;
 
         public MovingPlatform(int x, int y, int width, int height, int vx, int vy) {
             this.rect = new Rectangle(x, y, width, height);
             this.vx = vx;
             this.vy = vy;
-            this.enemyRect = new Rectangle(0, 0, 32, 24);
         }
 
         public void update() {
@@ -65,27 +92,21 @@ public class Level2 extends javax.swing.JFrame {
             if (rect.y <= 60 || rect.y + rect.height >= GROUND_Y - 10) {
                 vy = -vy;
             }
-
-            // Keep enemy locked on top of the moving platform if active
-            if (hasEnemy) {
-                enemyRect.x = rect.x + (rect.width / 2) - 16;
-                enemyRect.y = rect.y - enemyRect.height;
-            }
         }
     }
 
     private MovingPlatform[] platforms;
-    
+
     // Open Door at top right
     private final Rectangle openDoor = new Rectangle(700, 80, 50, 80);
-    
+
     // Key states
     private boolean leftPressed = false;
     private boolean rightPressed = false;
     private boolean isGrounded = false;
-    
+
     private Timer gameTimer;
-    private GamePanel gamePanel; 
+    private GamePanel gamePanel;
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(Level2.class.getName());
 
     /**
@@ -95,18 +116,17 @@ public class Level2 extends javax.swing.JFrame {
         initComponents();
         setSize(800, 600);
         setLocationRelativeTo(null);
-        
-        // Initialize all 5 platforms with increased speed for Level 2
+
+        // Use the same platform speeds as Level 1.
         platforms = new MovingPlatform[] {
-            new MovingPlatform(100, 320, 128, 24, 3, -2),
-            new MovingPlatform(300, 240, 128, 24, -3, 2),
-            new MovingPlatform(450, 180, 128, 24, 2, 3),
-            new MovingPlatform(200, 120, 128, 24, -2, -3),
-            new MovingPlatform(550, 100, 128, 24, 3, -2)
+            new MovingPlatform(100, 320, 128, 24, 1, -1),
+            new MovingPlatform(300, 240, 128, 24, -2, 1),
+            new MovingPlatform(450, 180, 128, 24, 1, 1),
+            new MovingPlatform(200, 120, 128, 24, -1, -1),
+            new MovingPlatform(550, 100, 128, 24, 2, -1)
         };
 
-        // Assign initial enemies to 2 random blocks
-        shuffleEnemies();
+        scheduleNextSkyShot();
 
         initGamePanel();
     }
@@ -117,7 +137,7 @@ public class Level2 extends javax.swing.JFrame {
             gameTimer.stop();
         }
         dispose();
-        
+
         java.awt.EventQueue.invokeLater(() -> {
             StartPanel startMenu = new StartPanel();
             startMenu.setVisible(true);
@@ -130,7 +150,7 @@ public class Level2 extends javax.swing.JFrame {
             gameTimer.stop();
         }
         dispose(); // Close Level 2 window
-        
+
         java.awt.EventQueue.invokeLater(() -> {
             Level3 level3Frame = new Level3();
             level3Frame.setVisible(true);
@@ -177,7 +197,7 @@ public class Level2 extends javax.swing.JFrame {
         // Create a top control panel aligned to the LEFT with text button and timer label
         JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 20, 10));
         topPanel.setBackground(new Color(92, 148, 252));
-        
+
         JButton btnBack = new JButton("Back to Menu");
         btnBack.setFocusable(false); // Prevents the button from stealing keyboard focus from the game
         btnBack.addActionListener(new ActionListener() {
@@ -187,8 +207,8 @@ public class Level2 extends javax.swing.JFrame {
         });
         topPanel.add(btnBack);
 
-        // Setup 2-Minute Timer Display Label for Level 2
-        timerLabel = new JLabel("TIME: 02:00");
+        // Setup 3-Minute Timer Display Label for Level 2
+        timerLabel = new JLabel("TIME: 03:00");
         timerLabel.setForeground(Color.WHITE);
         timerLabel.setFont(new Font("Courier New", Font.BOLD, 16));
         topPanel.add(timerLabel);
@@ -215,25 +235,18 @@ public class Level2 extends javax.swing.JFrame {
     }
 
     private void updateGame() {
-        // Handle Countdown Timer logic (2-minute countdown)
+        // Handle Countdown Timer logic (3-minute countdown)
         if (remainingFrames > 0) {
             remainingFrames--;
-            int totalSeconds = remainingFrames / 60;
+            int totalSeconds = (remainingFrames + 59) / 60;
             int minutes = totalSeconds / 60;
             int seconds = totalSeconds % 60;
             timerLabel.setText(String.format("TIME: %02d:%02d", minutes, seconds));
-            
+
             if (remainingFrames <= 0) {
                 returnToMenu(); // Automatically returns to start panel when time runs out
                 return;
             }
-        }
-
-        // Handle enemy respawn timer (Every 2 seconds = 120 frames at 60 FPS)
-        enemyTimer++;
-        if (enemyTimer >= 120) {
-            enemyTimer = 0;
-            shuffleEnemies(); // Disappear and reappear on different blocks
         }
 
         // Horizontal movement logic
@@ -250,7 +263,7 @@ public class Level2 extends javax.swing.JFrame {
         yVelocity += GRAVITY;
         playerY += yVelocity;
 
-        // Update all moving platforms and their enemies
+        // Update all moving platforms
         for (MovingPlatform mp : platforms) {
             mp.update();
         }
@@ -268,16 +281,15 @@ public class Level2 extends javax.swing.JFrame {
         // Player bounding box for collisions
         Rectangle playerRect = new Rectangle(playerX, playerY, playerWidth, playerHeight);
 
-        // Platform & Enemy collision checks
-        for (MovingPlatform mp : platforms) {
-            // Check if player touches an active enemy -> send back to ground
-            if (mp.hasEnemy && playerRect.intersects(mp.enemyRect)) {
-                playerY = GROUND_Y - playerHeight;
-                yVelocity = 0;
-                isGrounded = true;
-                break;
-            }
+        if (updateSkyShots(playerRect)) {
+            playerY = GROUND_Y - playerHeight;
+            yVelocity = 0;
+            isGrounded = true;
+            playerRect.setLocation(playerX, playerY);
+        }
 
+        // Platform collision checks
+        for (MovingPlatform mp : platforms) {
             // Check platform collision (carrying both horizontal and vertical momentum)
             Rectangle p = mp.rect;
             if (playerX + playerWidth > p.x && playerX < p.x + p.width) {
@@ -306,25 +318,94 @@ public class Level2 extends javax.swing.JFrame {
         }
     }
 
-    private void shuffleEnemies() {
-        for (MovingPlatform mp : platforms) {
-            mp.hasEnemy = false;
-        }
-        int count = 0;
-        while (count < 2) {
-            int idx = random.nextInt(platforms.length);
-            if (!platforms[idx].hasEnemy) {
-                platforms[idx].hasEnemy = true;
-                count++;
+    private boolean updateSkyShots(Rectangle playerRect) {
+        boolean playerHit = false;
+        for (int i = skyShots.size() - 1; i >= 0; i--) {
+            SkyShot shot = skyShots.get(i);
+            shot.update();
+            Rectangle bounds = shot.getBounds();
+
+            if (bounds.intersects(playerRect)) {
+                skyShots.remove(i);
+                playerHit = true;
+            } else if (bounds.y > GROUND_Y || bounds.x + bounds.width < 0
+                    || bounds.x > 800 || bounds.y + bounds.height < 0) {
+                skyShots.remove(i);
             }
         }
+
+        skyShotTimer++;
+        if (skyShotTimer >= nextSkyShotDelay) {
+            fireSkyBurst();
+            scheduleNextSkyShot();
+        }
+        return playerHit;
+    }
+
+    private void fireSkyBurst() {
+        int shotCount = getPlayerPressure() >= 0.5 ? 3 : 2;
+        double spread = 22.0;
+        for (int i = 0; i < shotCount; i++) {
+            double aimOffset = (i - (shotCount - 1) / 2.0) * spread;
+            fireSkyShot(aimOffset);
+        }
+    }
+
+    private void fireSkyShot(double aimOffset) {
+        double startX = random.nextInt(800 - SKY_SHOT_SIZE + 1);
+        double startY = -SKY_SHOT_SIZE;
+        double targetY = playerY + playerHeight / 2.0;
+        double targetX = playerX + playerWidth / 2.0 + aimOffset;
+
+        for (int i = 0; i < 2; i++) {
+            double distance = Math.hypot(targetX - startX, targetY - startY);
+            double travelFrames = distance / SKY_SHOT_SPEED;
+            targetX = Math.max(0, Math.min(800,
+                playerX + playerWidth / 2.0 + aimOffset + xVelocity * travelFrames));
+        }
+
+        double dx = targetX - startX;
+        double dy = targetY - startY;
+        double distance = Math.hypot(dx, dy);
+        skyShots.add(new SkyShot(startX, startY,
+            dx / distance * SKY_SHOT_SPEED,
+            dy / distance * SKY_SHOT_SPEED));
+    }
+
+    private void scheduleNextSkyShot() {
+        skyShotTimer = 0;
+        double pressure = getPlayerPressure();
+        nextSkyShotDelay = (int) Math.round(
+            MAX_SKY_SHOT_DELAY - pressure * (MAX_SKY_SHOT_DELAY - MIN_SKY_SHOT_DELAY));
+    }
+
+    private double getPlayerPressure() {
+        double horizontalProgress = Math.min(1.0,
+            Math.max(0.0, playerX / (double) (800 - playerWidth)));
+        double verticalProgress = Math.min(1.0,
+            Math.max(0.0, (GROUND_Y - playerY) / (double) GROUND_Y));
+        double movement = Math.min(1.0,
+            (Math.abs(xVelocity) + Math.abs(yVelocity))
+                / (double) (MOVE_SPEED + Math.abs(JUMP_STRENGTH)));
+
+        int playerCenterX = playerX + playerWidth / 2;
+        int nearestPlatformDistance = 800;
+        for (MovingPlatform platform : platforms) {
+            int distance = Math.max(0,
+                Math.max(platform.rect.x - playerCenterX,
+                    playerCenterX - (platform.rect.x + platform.rect.width)));
+            nearestPlatformDistance = Math.min(nearestPlatformDistance, distance);
+        }
+        double platformProximity = 1.0 - Math.min(1.0, nearestPlatformDistance / 200.0);
+
+        return (horizontalProgress + verticalProgress + movement + platformProximity) / 4.0;
     }
 
     // Inner panel class for chunky 8-bit retro rendering
     private class GamePanel extends JPanel {
         protected void paintComponent(Graphics g) {
             super.paintComponent(g);
-            
+
             Graphics2D g2d = (Graphics2D) g;
             // Emulate chunky 8-bit pixels by disabling antialiasing entirely
             g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
@@ -332,92 +413,20 @@ public class Level2 extends javax.swing.JFrame {
             int width = getWidth();
             int height = getHeight();
 
-            // 1. Classic 8-Bit Sky Blue Background
-            g2d.setColor(new Color(92, 148, 252));
-            g2d.fillRect(0, 0, width, height);
+            RetroPixelArt.drawBackground(g2d, width, height, GROUND_Y, SCALE);
+            RetroPixelArt.drawGround(g2d, width, height, GROUND_Y, SCALE);
+            RetroPixelArt.drawPortal(g2d, openDoor, SCALE);
 
-            // 2. Chunky Pixel Clouds
-            g2d.setColor(Color.WHITE);
-            g2d.fillRect(80, 40, 24 * SCALE, 6 * SCALE);
-            g2d.fillRect(100, 28, 12 * SCALE, 4 * SCALE);
-            
-            g2d.fillRect(520, 60, 30 * SCALE, 6 * SCALE);
-            g2d.fillRect(540, 48, 16 * SCALE, 4 * SCALE);
-
-            // 3. Chunky Pixel Hills (Retro block stair steps)
-            g2d.setColor(new Color(0, 168, 0));
-            g2d.fillRect(40, GROUND_Y - (16 * SCALE), 8 * SCALE, 16 * SCALE);
-            g2d.fillRect(48, GROUND_Y - (24 * SCALE), 16 * SCALE, 24 * SCALE);
-            g2d.fillRect(64, GROUND_Y - (32 * SCALE), 8 * SCALE, 32 * SCALE);
-            
-            g2d.fillRect(520, GROUND_Y - (20 * SCALE), 10 * SCALE, 20 * SCALE);
-            g2d.fillRect(530, GROUND_Y - (34 * SCALE), 18 * SCALE, 34 * SCALE);
-            g2d.fillRect(548, GROUND_Y - (20 * SCALE), 10 * SCALE, 20 * SCALE);
-
-            // 4. Chunky 8-Bit Brick Floor Tiles (High ground position)
-            int tileSize = 8 * SCALE; // 32x32 pixel tiles
-            for (int x = 0; x < width; x += tileSize) {
-                for (int y = GROUND_Y; y < height; y += tileSize) {
-                    // Brick Base Color
-                    g2d.setColor(new Color(200, 76, 12));
-                    g2d.fillRect(x, y, tileSize, tileSize);
-                    
-                    // Thick Black Retro Mortar Grid Lines
-                    g2d.setColor(Color.BLACK);
-                    g2d.drawRect(x, y, tileSize, tileSize);
-                    g2d.drawLine(x, y + (tileSize / 2), x + tileSize, y + (tileSize / 2));
-                    
-                    // Inner chunky pixel brick highlights
-                    g2d.setColor(new Color(230, 115, 40));
-                    g2d.fillRect(x + SCALE, y + SCALE, (tileSize / 2) - (SCALE / 2), (tileSize / 2) - (SCALE / 2));
-                    g2d.fillRect(x + (tileSize / 2) + (SCALE / 2), y + (tileSize / 2) + (SCALE / 2), (tileSize / 2) - (SCALE / 2), (tileSize / 2) - (SCALE / 2));
-                }
-            }
-
-            // 5. Draw Open Door at the top right
-            g2d.setColor(Color.BLACK);
-            g2d.drawRect(openDoor.x, openDoor.y, openDoor.width, openDoor.height);
-            g2d.setColor(new Color(255, 215, 0, 220));
-            g2d.fillRect(openDoor.x + 4, openDoor.y + 4, openDoor.width - 8, openDoor.height - 4);
-            g2d.setColor(Color.BLACK);
-            g2d.fillOval(openDoor.x + 8, openDoor.y + 40, 6, 6);
-
-            // 6. Draw all 5 Moving Platforms as Chunky 8-Bit Brick Blocks and render enemies if active
             for (MovingPlatform mp : platforms) {
-                for (int bx = mp.rect.x; bx < mp.rect.x + mp.rect.width; bx += tileSize) {
-                    g2d.setColor(new Color(200, 76, 12));
-                    g2d.fillRect(bx, mp.rect.y, tileSize, mp.rect.height);
-                    g2d.setColor(Color.BLACK);
-                    g2d.drawRect(bx, mp.rect.y, tileSize, mp.rect.height);
-                    g2d.setColor(new Color(230, 115, 40));
-                    g2d.fillRect(bx + SCALE, mp.rect.y + SCALE, tileSize - (SCALE * 2), 2 * SCALE);
-                }
-
-                // Draw Chunky 8-Bit Enemies only on platforms chosen by the timer
-                if (mp.hasEnemy) {
-                    g2d.setColor(new Color(180, 40, 40)); // Retro Red Enemy
-                    g2d.fillRect(mp.enemyRect.x, mp.enemyRect.y, mp.enemyRect.width, mp.enemyRect.height);
-                    g2d.setColor(Color.BLACK);
-                    g2d.drawRect(mp.enemyRect.x, mp.enemyRect.y, mp.enemyRect.width, mp.enemyRect.height);
-                    
-                    // Enemy Eyes
-                    g2d.setColor(Color.WHITE);
-                    g2d.fillRect(mp.enemyRect.x + 4, mp.enemyRect.y + 6, 6, 6);
-                    g2d.fillRect(mp.enemyRect.x + 22, mp.enemyRect.y + 6, 6, 6);
-                }
+                RetroPixelArt.drawPlatform(g2d, mp.rect, SCALE);
             }
 
-            // 7. Draw Completely White Chunky 8-Bit Pixel Character
-            g2d.setColor(Color.WHITE);
-            // Head block
-            g2d.fillRect(playerX + (2 * SCALE), playerY, 4 * SCALE, 4 * SCALE);
-            // Torso block
-            g2d.fillRect(playerX + (2 * SCALE), playerY + (4 * SCALE), 4 * SCALE, 5 * SCALE);
-            // Arms block
-            g2d.fillRect(playerX, playerY + (5 * SCALE), 8 * SCALE, 2 * SCALE);
-            // Legs blocks
-            g2d.fillRect(playerX + SCALE, playerY + (9 * SCALE), 2 * SCALE, 5 * SCALE);
-            g2d.fillRect(playerX + (5 * SCALE), playerY + (9 * SCALE), 2 * SCALE, 5 * SCALE);
+            for (SkyShot shot : skyShots) {
+                RetroPixelArt.drawSkyShot(g2d, shot.getBounds());
+            }
+
+            Color playerColor = NewJFrame.playerColor == null ? Color.WHITE : NewJFrame.playerColor;
+            RetroPixelArt.drawPlayer(g2d, playerX, playerY, SCALE, playerColor);
         }
     }
 

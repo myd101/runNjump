@@ -11,6 +11,6 @@ package com.mycompany.rnj_startmenu;
 public class RunNjump {
 
     public static void main(String[] args) {
-        System.out.println("Hello World!");
+        RNJ_StartMenu.main(args);
     }
 }

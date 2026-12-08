@@ -3,14 +3,22 @@
  * Click nbfs://nbhost/SystemFileSystem/Templates/GUIForms/JFrame.java to edit this template
  */
 package com.mycompany.rnj_startmenu;
+import java.awt.Color;
+import javax.swing.DefaultComboBoxModel;
 
 /**
  *
  * @author mamdi
  */
 public class NewJFrame extends javax.swing.JFrame {
-    
+
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(NewJFrame.class.getName());
+
+    // Starts blank until a color is chosen and confirmed with the checkmark (jButton2)
+    public static Color playerColor = null;
+    public static String playerColorName = "";
+
+    private boolean isInitializing = true;
 
     /**
      * Creates new form NewJFrame
@@ -18,6 +26,56 @@ public class NewJFrame extends javax.swing.JFrame {
     public NewJFrame() {
         initComponents();
         setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
+
+        // Replace literal "\"\"" item with a real blank string "" at index 0
+        jComboBox1.setModel(new DefaultComboBoxModel<>(new String[] {
+            "", "Black", "White", "Red", "Green", "Yellow", "Blue", "Brown", "Orange", "Pink", "Purple", "Gray"
+        }));
+
+        // Show already-confirmed color if one was saved earlier; otherwise stay blank
+        if (!playerColorName.isEmpty()) {
+            jComboBox1.setSelectedItem(playerColorName);
+            jTextField1.setText(playerColorName);
+        } else {
+            jComboBox1.setSelectedIndex(0);
+            jTextField1.setText("");
+        }
+
+        isInitializing = false;
+    }
+
+    private String getSelectedColorName() {
+        Object selected = jComboBox1.getSelectedItem();
+        return (selected != null) ? selected.toString() : "";
+    }
+
+    static Color mapColorName(String colorName) {
+        switch (colorName) {
+            case "Black":
+                return Color.BLACK;
+            case "White":
+                return Color.WHITE;
+            case "Red":
+                return Color.RED;
+            case "Green":
+                return Color.GREEN;
+            case "Yellow":
+                return Color.YELLOW;
+            case "Blue":
+                return Color.BLUE;
+            case "Brown":
+                return new Color(139, 69, 19);
+            case "Orange":
+                return Color.ORANGE;
+            case "Pink":
+                return Color.PINK;
+            case "Purple":
+                return new Color(128, 0, 128);
+            case "Gray":
+                return Color.GRAY;
+            default:
+                return null;
+        }
     }
 
     /**
@@ -31,7 +89,6 @@ public class NewJFrame extends javax.swing.JFrame {
 
         jPanel1 = new javax.swing.JPanel();
         jLabel2 = new javax.swing.JLabel();
-        jButton1 = new javax.swing.JButton();
         jButton2 = new javax.swing.JButton();
         jComboBox1 = new javax.swing.JComboBox<>();
         jLabel3 = new javax.swing.JLabel();
@@ -50,15 +107,12 @@ public class NewJFrame extends javax.swing.JFrame {
         jLabel2.setText("Settings");
         jPanel1.add(jLabel2, new org.netbeans.lib.awtextra.AbsoluteConstraints(155, 10, 250, -1));
 
-        jButton1.setIcon(new javax.swing.ImageIcon(getClass().getResource("/images/xmark.jpg"))); // NOI18N
-        jButton1.addActionListener(this::jButton1ActionPerformed);
-        jPanel1.add(jButton1, new org.netbeans.lib.awtextra.AbsoluteConstraints(190, 240, 60, 60));
-
         jButton2.setIcon(new javax.swing.ImageIcon(getClass().getResource("/images/checkmark.jpg"))); // NOI18N
-        jPanel1.add(jButton2, new org.netbeans.lib.awtextra.AbsoluteConstraints(270, 240, 60, 60));
+        jButton2.addActionListener(this::jButton2ActionPerformed);
+        jPanel1.add(jButton2, new org.netbeans.lib.awtextra.AbsoluteConstraints(200, 240, 60, 60));
 
         jComboBox1.setFont(new java.awt.Font("Segoe UI Black", 1, 18)); // NOI18N
-        jComboBox1.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Black", "White", "Red", "Green", "Yellow", "Blue", "Brown", "Orange", "Pink", "Purple", "Gray" }));
+        jComboBox1.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "\"\"", "Black", "White", "Red", "Green", "Yellow", "Blue", "Brown", "Orange", "Pink", "Purple", "Gray" }));
         jComboBox1.addActionListener(this::jComboBox1ActionPerformed);
         jPanel1.add(jComboBox1, new org.netbeans.lib.awtextra.AbsoluteConstraints(190, 130, 120, 40));
 
@@ -104,20 +158,28 @@ public class NewJFrame extends javax.swing.JFrame {
 
     private void jComboBox1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jComboBox1ActionPerformed
 // 1. Get the selected item from the combo box
-    String selectedValue = jComboBox1.getSelectedItem().toString();
-    
-    // 2. Display it in your text field (or text area)
-    jTextField1.setText(selectedValue);        // TODO add your handling code here:
+   if (isInitializing) {
+            return;
+        }
+        String selectedValue = getSelectedColorName();
+        jTextField1.setText(selectedValue);      // TODO add your handling code here:
     }//GEN-LAST:event_jComboBox1ActionPerformed
 
-    private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
-       this.dispose();
-    }//GEN-LAST:event_jButton1ActionPerformed
+    private void jButton2ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton2ActionPerformed
+        String selectedValue = getSelectedColorName();
+        Color mapped = mapColorName(selectedValue);
+        if (mapped != null) {
+            playerColorName = selectedValue;
+            playerColor = mapped;
+            jTextField1.setText(selectedValue);
+            this.dispose();
+        }
+    }//GEN-LAST:event_jButton2ActionPerformed
 
     /**
      * @param args the command line arguments
      */
-    public static void main(String args[]) {
+public static void main(String args[]) {
         /* Set the Nimbus look and feel */
         //<editor-fold defaultstate="collapsed" desc=" Look and feel setting code (optional) ">
         /* If Nimbus (introduced in Java SE 6) is not available, stay with the default look and feel.
@@ -138,9 +200,7 @@ public class NewJFrame extends javax.swing.JFrame {
         /* Create and display the form */
         java.awt.EventQueue.invokeLater(() -> new NewJFrame().setVisible(true));
     }
-
     // Variables declaration - do not modify//GEN-BEGIN:variables
-    private javax.swing.JButton jButton1;
     private javax.swing.JButton jButton2;
     private javax.swing.JComboBox<String> jComboBox1;
     private javax.swing.JLabel jLabel1;
