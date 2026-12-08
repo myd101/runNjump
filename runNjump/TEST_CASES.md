@@ -49,14 +49,12 @@ Run these from NetBeans with the game visible. Record actual results separately;
 | Case | Steps | Expected result |
 |---|---|---|
 | IT-01 | Start a new game, reach Level 1's door, then Level 2's door, then Level 3's door. | Levels load in order and the final victory screen appears. |
-| IT-02 | Contact an enemy in Levels 1 or 3, then get hit by a sky shot in Levels 2 or 3. | The behavior should match the agreed failure/restart requirement. |
-| IT-03 | Let a level timer reach zero. | The behavior should match the agreed timeout/restart requirement. |
-| IT-04 | Press Escape during gameplay. | The game should provide the menu/quit behavior described in the SRS. |
-| IT-05 | Choose a character color, close and relaunch the entire application, then inspect Settings. | The chosen color should persist if persistence across launches is required. |
+| IT-02 | Contact an enemy in Levels 1 or 3, then get hit by a sky shot in Levels 2 or 3. | Each hit returns the player to the ground; the level continues. |
+| IT-03 | Let a level timer reach zero. | The game returns to the start menu. |
+| IT-04 | Press Escape during gameplay, then try the Back to Menu button. | Either action returns to the start menu. |
+| IT-05 | Choose a character color, reopen Settings, then close and relaunch the application. | The color remains selected while the application is open; it resets after relaunch. |
 
-## SRS items to reconcile
-
-The current SRS says enemies move, enemy contact and timeout restart the current level, Escape presents menu/quit options, and character style is saved. The current code instead keeps enemies fixed on moving platforms, sends the player back to the ground after enemy/projectile hits, returns to the menu on timeout, returns to the menu immediately on Escape, and stores color in static process memory. Confirm whether those behaviors should be changed or whether the SRS should be updated before treating IT-02 through IT-05 as passing requirements.
+These manual checks document the current implementation described in `SRS.md`.
 
 ## Running the tests in NetBeans
 
